@@ -3,7 +3,7 @@
 #
 # The first interaction of each primary gamma of the source MyForcedSource is 
 # forced to be a photo absorption (PHOT). The interaction point is sampled from
-# sigma_PHOT(x) * exp(-integral sigma_total) along the straight path of the photon,
+# mu_PHOT(x) * exp(-integral mu_total) along the straight path of the photon,
 # i.e. it is where a real first photo absorption would be. All following 
 # interactions (and all secondaries) are analog.
 # Allowed values: COMP, PHOT, PAIR, RAYL

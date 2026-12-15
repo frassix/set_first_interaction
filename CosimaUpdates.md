@@ -33,23 +33,23 @@ No events are discarded: every primary does exactly one forced interaction, unle
 
 ## How the position is chosen
 
-Before its first interaction a photon flies straight and keeps its energy. So its path through the geometry is a list of segments (one per volume), each with constant cross sections. The real position of a first interaction of type X follows:
+Before its first interaction a photon flies straight and keeps its energy. So its path through the geometry is a list of segments (one per volume), each with constant cross sections. Notation: σ is the cross section per atom, μ = n·σ the macroscopic one [1/cm], μ_tot = Σ μ_i. The real position of a first interaction of type X follows:
 
 ```
-p(x) ∝ σ_X(x) · exp(−∫₀ˣ σ_tot)
+p(x) ∝ μ_X(x) · exp(−∫₀ˣ μ_tot)
          ↑ X here     ↑ reach x without any interaction
 ```
 
 At the start of each forced primary:
 
-1. The straight path is traced through the geometry with its own `G4Navigator`. In each segment k this gives σ_tot, σ_X and the probability that the first interaction is X there:
-   `P_k = σ_X/σ_tot · e^(−T_k) · (1 − e^(−σ_tot·L_k))`, where T_k is the optical depth before the segment.
+1. The straight path is traced through the geometry with its own `G4Navigator`. In each segment k this gives μ_tot, μ_X and the probability that the first interaction is X there:
+   `P_k = μ_X/μ_tot · e^(−T_k) · (1 − e^(−μ_tot·L_k))`, where T_k is the optical depth before the segment.
 2. The point is chosen by **inverse transform sampling, with no rejection**:
    - pick segment k with probability P_k / ΣP;
-   - pick the depth inside it from the truncated exponential, `d = −ln(1 − V·(1 − e^(−σ_tot·L)))/σ_tot`, where V is uniform in [0, 1).
+   - pick the depth inside it from the truncated exponential, `d = −ln(1 − V·(1 − e^(−μ_tot·L)))/μ_tot`, where V is uniform in [0, 1).
 3. The photon flies to that point without interacting. Only X can happen there, and it produces its real Geant4 final state. After that the track is released.
 
-The cross sections come from the same Geant4 tables used during tracking. A toy check of the sampling against a brute-force analog simulation agreed to statistical precision.
+The cross sections come from the same Geant4 tables used during tracking. Steps 1–2 are plain math in `MCForcedFirstInteractionSampling.hh`, tested by `unittests/UTCosimaForcedFirstInteraction.cc` against analog sampling and the exact formula.
 
 ## Output
 
@@ -75,12 +75,13 @@ CC ForcedFirstInteraction <PrimaryID> <Forced> <OK|FAILED> <Weight>
   - Gamma processes are wrapped by `G4GenericBiasingPhysics`. With Geant4 ≥ 10.5, `G4GammaGeneralProcess` is also switched off (it doesn't exist in 10.2). This only happens when the keyword is used; the physics is unchanged.
   - Geant4 track weights are kept at 1. Our weight is only in the CC line.
 - **Process-name list is duplicated.** `MCForcedFirstInteractionOperation::GetGammaProcessID` repeats the gamma process names from `MCSteppingAction`. Keep them in sync.
-- **Not compiled yet.** The code was checked against the Geant4 10.2.3 and 11.2.2 sources, but not built against a full ROOT + Geant4 install.
+- **Not run in the full chain yet.** The new classes compile (syntax check) against the Geant4 10.2.3 and 11.2.0 headers, and the sampling math passes its unit test, but cosima has not been built and run here (no ROOT + Geant4 install). Use the validation below.
 
 ## Code changes (`src/cosima`)
 
 | File | Change |
 |---|---|
+| `MCForcedFirstInteractionSampling.hh` (new, 12/15/26) | The sampling math (P_k, w, segment, depth), Geant4-free so it can be unit-tested. |
 | `MCForcedFirstInteractionOperator` (new) | Attached to all volumes. Traces the path, samples the point, proposes the operations below for armed primaries only. |
 | `MCForcedFirstInteractionFlight` + `MCForcedFirstInteractionLaw` (new) | During the flight, X interacts exactly at the point and all other processes never do. |
 | `MCForcedFirstInteractionOperation` (new) | At the point: real final state of X, then disarms the track. |
@@ -95,12 +96,19 @@ CC ForcedFirstInteraction <PrimaryID> <Forced> <OK|FAILED> <Weight>
 
 Example: `resource/examples/cosima/source/ForcedFirstInteraction.source`
 
-## Suggested validation
+## Validation and speed-up (12/15/26)
 
-Run an analog simulation and keep only events whose first interaction is X. With a pencil beam, the forced run should reproduce, without weights:
-- the first-interaction positions;
-- the energy spectra;
-- the fraction of events with first interaction X, compared with the mean weight.
+`resource/examples/cosima/ForcedFirstInteractionValidation/`: a CsI block half covered by Al, a wide beam (so the weights differ), and an analog + forced source pair at 300 keV and 10 MeV.
+
+```
+cosima Analog.source
+cosima Forced.source
+python3 CompareAnalogForced.py Analog300keV.inc1.id1.sim Forced300keV.inc1.id1.sim PHOT 300 --cpu <Ta> <Tf> --plot 300keV.png
+```
+
+It compares analog (X-first events) with forced × w: the probability of X first, the x/z of the first interaction, and the deposited energy. Then it measures the speed-up as FOM = 1/(rel. error² · CPU time), using cosima's "Total CPU time spent in run".
+
+The speed-up depends on the case. It is roughly 1/(probability of X first) × (analog CPU per photon / forced CPU per photon), and smaller when the weights spread. It only applies to results about X-first events.
 
 ---
 

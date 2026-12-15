@@ -1,0 +1,41 @@
+# Forced first interaction validation - Forced run
+# edited by Andrea Frassà, 12/15/26: new file
+#
+# Run both Analog.source and Forced.source, then compare with:
+#   python3 CompareAnalogForced.py Analog300keV.inc1.id1.sim Forced300keV.inc1.id1.sim PHOT 300
+#   python3 CompareAnalogForced.py Analog10MeV.inc1.id1.sim  Forced10MeV.inc1.id1.sim  PHOT 10000
+# Note the "Total CPU time spent in run" of each run and pass it with --cpu <analog> <forced>
+
+Version               1
+Geometry              $(MEGALIB)/resource/examples/cosima/ForcedFirstInteractionValidation/Validation.geo.setup
+
+PhysicsListEM         LivermorePol
+
+# Store every event, also the ones without hits (needed for the comparison)
+StoreSimulationInfo   all
+PreTriggerMode        everything
+
+
+# 300keV, beam of radius 3 cm along -z: half of it crosses the Al plate
+Run ForcedRun300keV
+ForcedRun300keV.FileName           Forced300keV
+ForcedRun300keV.Events             200000
+
+ForcedRun300keV.Source ForcedSrc300keV
+ForcedSrc300keV.ParticleType       1
+ForcedSrc300keV.Beam               HomogeneousBeam  0 0 20  0 0 -1  3.0
+ForcedSrc300keV.Spectrum           Mono 300.0
+ForcedSrc300keV.Flux               1.0
+ForcedSrc300keV.ForceFirstInteraction  PHOT
+
+# 10MeV, beam of radius 3 cm along -z: half of it crosses the Al plate
+Run ForcedRun10MeV
+ForcedRun10MeV.FileName           Forced10MeV
+ForcedRun10MeV.Events             200000
+
+ForcedRun10MeV.Source ForcedSrc10MeV
+ForcedSrc10MeV.ParticleType       1
+ForcedSrc10MeV.Beam               HomogeneousBeam  0 0 20  0 0 -1  3.0
+ForcedSrc10MeV.Spectrum           Mono 10000.0
+ForcedSrc10MeV.Flux               1.0
+ForcedSrc10MeV.ForceFirstInteraction  PHOT

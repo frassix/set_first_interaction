@@ -22,20 +22,14 @@
 
 /******************************************************************************
  *
- * Geant4 generic biasing operation (final state biasing) for the forced first
- * interaction mode:
+ * Forced first interaction - step 3: what happens at x0.
+ * Runs the real final state of the forced process, then disarms the track
+ * (everything after is analog). If mu_i = 0 at x0 -> nothing happens, FAILED.
  *
- * The armed primary has been transported to its pre-sampled first interaction
- * point (see MCForcedFirstInteractionOperator and MCForcedFirstInteractionFlight),
- * where the forced process is the only one which can interact. This operation
- * lets the forced process generate its real (analog) final state, and disarms
- * the track: all following interactions are analog.
+ * G4VBiasingOperation: Geant4 base class for "what to do instead of the normal physics".
  *
- * If the forced process is not possible at this point (sigma_forced == 0, only
- * possible by rounding on a boundary), nothing happens and the primary
- * continues analog (reported as FAILED).
- *
- * edited by Andrea Frassà, 11/10/26: new class (forced first interaction mode)
+ * edited by Andrea Frassà, 11/10/26: new class
+ * edited by Andrea Frassà, 12/15/26: shorter comments
  *
  */
 

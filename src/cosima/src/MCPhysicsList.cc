@@ -184,11 +184,9 @@ void MCPhysicsList::Register()
   RegisterPhysics(new G4RadioactiveDecayPhysics());
 
   // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-  // Wrap all physics processes of gammas into Geant4 biasing interfaces, which allows 
-  // MCForcedFirstInteractionOperator to control where the first interaction happens 
-  // and which process it is.
-  // This must be the LAST registered physics, since it wraps the already existing processes.
-  // As long as no operator proposes an operation, the wrapped processes behave exactly analog.
+  // G4GenericBiasingPhysics::PhysicsBias("gamma"): wraps every gamma process in a
+  // G4BiasingProcessInterface, so our operator can decide where/which process fires.
+  // Must be registered LAST. Without an active operation the wrapped processes are analog.
   if (m_UsesForcedFirstInteraction == true) {
     G4GenericBiasingPhysics* BiasingPhysics = new G4GenericBiasingPhysics();
     BiasingPhysics->PhysicsBias("gamma");
@@ -215,11 +213,9 @@ void MCPhysicsList::Register()
 void MCPhysicsList::ConstructProcess()
 {
   // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-  // The forcing needs the individual gamma processes (compt, phot, conv, Rayl).
-  // Some EM constructors (e.g. G4EmStandardPhysics) merge them into one G4GammaGeneralProcess,
-  // which is activated in their constructor. Thus switch it off here, after the constructors
-  // and before the processes are built. This does not change the physics, only the speed a bit.
-  // (G4GammaGeneralProcess only exists since Geant4 10.5 - edited by Andrea Frassà, 11/17/26)
+  // SetGeneralProcessActive(false): keep compt/phot/conv/Rayl as separate processes
+  // (otherwise Geant4 merges them into one G4GammaGeneralProcess and we can't force one).
+  // Same physics. Only exists since Geant4 10.5 - edited by Andrea Frassà, 11/17/26
 #if G4VERSION_NUMBER >= 1050
   if (m_UsesForcedFirstInteraction == true) {
     G4EmParameters::Instance()->SetGeneralProcessActive(false);

@@ -22,23 +22,15 @@
 
 /******************************************************************************
  *
- * Geant4 biasing interaction law for the forced first interaction mode.
+ * Interaction law used during the flight to x0:
+ * forced process -> "interact after the remaining distance", others -> "never".
  *
- * While a primary flies to its (pre-sampled) first interaction point, each of
- * its physics processes gets one of these laws instead of its analog law:
- * - the forced process: it interacts exactly at the remaining distance to the
- *   sampled interaction point,
- * - all other processes: they never interact (free flight).
+ * G4VBiasingInteractionLaw: Geant4 class that replaces exp(-mu x) of a process.
+ * We return the PHYSICAL mu and exp(-mu x), so Geant4's own weight stays 1:
+ * the survival probability is already inside our weight w.
  *
- * The survival probability of the photon up to the interaction point is already
- * contained in the sampling of the point (see MCForcedFirstInteractionOperator).
- *
- * The non-interaction probability and effective cross section return the
- * PHYSICAL values of the process. This way the Geant4 occurrence biasing
- * weights are exactly 1, i.e. Geant4 track weights stay untouched.
- * Our weight is stored separately (CC line).
- *
- * edited by Andrea Frassà, 11/10/26: new class (forced first interaction mode)
+ * edited by Andrea Frassà, 11/10/26: new class
+ * edited by Andrea Frassà, 12/15/26: shorter comments
  *
  */
 

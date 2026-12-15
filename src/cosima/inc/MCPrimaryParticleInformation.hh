@@ -22,12 +22,10 @@
 
 /******************************************************************************
  *
- * Objects of this class belong to a G4PrimaryParticle
- * They transport source-specific information (e.g. which process has to be
- * forced as first interaction) from the source (MCSource/MCRun) to the
- * G4Track of the primary (MCTrackingAction)
+ * Attached to a G4PrimaryParticle: carries "which process to force" from the
+ * source (MCRun) to the primary's G4Track (MCTrackingAction).
  *
- * edited by Andrea Frassà, 11/10/26: new class (forced first interaction mode)
+ * edited by Andrea Frassà, 11/10/26: new class
  *
  */
 

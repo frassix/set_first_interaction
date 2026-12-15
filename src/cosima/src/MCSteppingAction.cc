@@ -302,12 +302,8 @@ void MCSteppingAction::UserSteppingAction(const G4Step* Step)
   }
 
   // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-  // If the first interaction of this track has just been forced, store the result
-  // as comment (CC) line in the event:
-  // CC ForcedFirstInteraction <OriginId> <Forced> <OK|FAILED> <Weight>
-  //   OriginId: ID of the primary (as in the INIT line), Forced: the forced IA type,
-  //   Weight: probability that the first interaction of this primary along its path 
-  //   is of the forced type (0 if FAILED, i.e. the primary is simulated analog)
+  // Write the weight once per forced primary:
+  // CC ForcedFirstInteraction <OriginId> <Type> <OK|FAILED> <w>   (w = 0 if FAILED)
   {
     MCTrackInformation* ForcedInfo = (MCTrackInformation*) Track->GetUserInformation();
     if (ForcedInfo->HasForcedFirstInteractionReport() == true) {
@@ -325,8 +321,8 @@ void MCSteppingAction::UserSteppingAction(const G4Step* Step)
   // Prepare the IA interactions:
   if (Step->GetPostStepPoint()->GetProcessDefinedStep() != 0) {
     // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-    // With the forced first interaction mode, the gamma processes are wrapped by Geant4 
-    // biasing interfaces, which are called "biasWrapper(compt)" etc. Use the wrapped (real) process.
+    // Wrapped gamma processes are called "biasWrapper(compt)" etc.:
+    // GetWrappedProcess gives back the real one, so the IA names stay unchanged
     const G4VProcess* DefinedStepProcess = Step->GetPostStepPoint()->GetProcessDefinedStep();
     if (m_UsesForcedFirstInteraction == true) { // avoid the dynamic_cast in normal mode
       const G4BiasingProcessInterface* BiasingWrapper = dynamic_cast<const G4BiasingProcessInterface*>(DefinedStepProcess);

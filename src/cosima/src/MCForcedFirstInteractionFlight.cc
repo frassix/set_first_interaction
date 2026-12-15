@@ -78,8 +78,9 @@ void MCForcedFirstInteractionFlight::SetNoInteraction(const G4double PhysicalCro
 const G4VBiasingInteractionLaw* MCForcedFirstInteractionFlight::ProvideOccurenceBiasingInteractionLaw(const G4BiasingProcessInterface*,
                                                                                                       G4ForceCondition&)
 {
-  // Store the distance to interaction as "sampled interaction length" in the law
-  // --> this is what the biasing interface returns as PostStepGPIL
+  // Sample(): stores our distance in the law; Geant4 uses it as this process's
+  // step limit (PostStepGPIL) - the shortest one wins, so only the forced process fires at x0
+  // edited by Andrea Frassà, 12/15/26: shorter comments
   m_Law->Sample();
   return m_Law;
 }
@@ -93,6 +94,7 @@ void MCForcedFirstInteractionFlight::AlongMoveBy(const G4BiasingProcessInterface
                                                  const G4Step* Step,
                                                  G4double)
 {
+  // UpdateForStep: Geant4 calls this after each step -> subtract the step from the remaining distance
   m_Law->UpdateForStep(Step->GetStepLength());
 }
 

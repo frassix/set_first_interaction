@@ -720,10 +720,8 @@ void MCRun::GeneratePrimaries(G4Event* Event, G4GeneralParticleSource* ParticleG
       NGeneratedParticles++;
       
       // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-      // If the source forces the first interaction, tag the just generated primaries.
-      // The tag is transferred to the track in MCTrackingAction::PreUserTrackingAction.
-      // Only primaries of THIS source are tagged, thus other sources (e.g. successors)
-      // and all secondaries are not affected
+      // Tag the primaries of this source with the process to force (read in MCTrackingAction).
+      // SetUserInformation: Geant4 hook to attach our own data to a primary particle
       if (NextSource->HasForcedFirstInteraction() == true && Event->GetNumberOfPrimaryVertex() > 0) {
         G4PrimaryVertex* Vertex = Event->GetPrimaryVertex(Event->GetNumberOfPrimaryVertex()-1);
         for (G4int p = 0; p < Vertex->GetNumberOfParticle(); ++p) {

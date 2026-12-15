@@ -63,8 +63,8 @@ MCForcedFirstInteractionOperation::~MCForcedFirstInteractionOperation()
 
 
 /******************************************************************************
- * Return the cosima process ID of a gamma interaction from the Geant4 name
- * Attention: keep this list in sync with the list in the MCSteppingAction constructor!
+ * Geant4 process name --> cosima process ID
+ * Keep in sync with the list in the MCSteppingAction constructor!
  */
 int MCForcedFirstInteractionOperation::GetGammaProcessID(const G4String& Name)
 {
@@ -85,26 +85,21 @@ int MCForcedFirstInteractionOperation::GetGammaProcessID(const G4String& Name)
 
 
 /******************************************************************************
- * Apply the forcing
- *
- * When we are here, the armed primary has reached its pre-sampled first
- * interaction point (MCForcedFirstInteractionOperator::StartTracking): during
- * the flight all processes but the forced one were switched off
- * (MCForcedFirstInteractionFlight), thus the calling process is the forced one,
- * and we just have to let it generate its real, analog final state.
+ * Final state at the sampled point x0
+ * edited by Andrea Frassà, 12/15/26: shorter comments
  */
 G4VParticleChange* MCForcedFirstInteractionOperation::ApplyFinalStateBiasing(const G4BiasingProcessInterface* CallingProcess,
                                                                              const G4Track* Track,
                                                                              const G4Step* Step,
                                                                              G4bool& ForceBiasedFinalState)
 {
-  // We return the particle change "as is", the framework should not touch weights:
-  // cosima does not use Geant4 track weights, our weight is stored as CC line instead
+  // true = Geant4 must not touch the track weight (our weight w goes to the CC line)
   ForceBiasedFinalState = true;
 
+  // GetWrappedProcess: the real physics process inside Geant4's biasing wrapper
   G4VProcess* Process = CallingProcess->GetWrappedProcess();
 
-  // Safety check: the operator only proposes this operation for armed tracks
+  // Not armed (should not happen): plain analog interaction
   MCTrackInformation* Info = dynamic_cast<MCTrackInformation*>(Track->GetUserInformation());
   if (Info == nullptr || Info->IsForcedFirstInteractionPending() == false) {
     return Process->PostStepDoIt(*Track, *Step);
@@ -112,24 +107,19 @@ G4VParticleChange* MCForcedFirstInteractionOperation::ApplyFinalStateBiasing(con
 
   int ForcedID = Info->GetForcedFirstInteractionProcessID();
 
-
-  // Case 1 (the normal case): the forced process interacts at the sampled point
+  // Case 1 (normal): the forced process is the one firing at x0
   if (GetGammaProcessID(Process->GetProcessName()) == ForcedID) {
-    // The current interaction length is the inverse of the macroscopic cross section
-    // of the material at this point (DBL_MAX if the process cannot happen)
+    // GetCurrentInteractionLength: 1/mu_i in the current material (DBL_MAX if mu_i = 0)
     double Lambda = Process->GetCurrentInteractionLength();
     if (Lambda > 0.0 && Lambda < DBL_MAX) {
-      // The real final state of the forced process
+      // PostStepDoIt: the real Geant4 interaction (angles, energies, secondaries) - no bias here
       G4VParticleChange* ParticleChange = Process->PostStepDoIt(*Track, *Step);
-      // Disarm: all following interactions of this track are analog
-      // (Geant4 resets the interaction lengths of all other processes in the next step)
+      // Disarm: from now on everything is analog
       Info->SetForcedFirstInteractionDone(true);
       return ParticleChange;
     }
 
-    // Case 2: the forced process is not possible here (sigma == 0). This can only happen
-    // by rounding, if the sampled point is exactly on a boundary to a material in which
-    // the process is impossible. Then nothing happens here and the track continues analog.
+    // Case 2: mu_i = 0 at x0 (only by rounding on a boundary): nothing happens, continue analog, FAILED
     if (m_NFailed == 0) {
       mout<<"Forced first interaction: The forced process ("<<MCSource::GetForcedFirstInteractionAsString(ForcedID)
           <<") has a zero cross section at the sampled interaction point (E="<<Track->GetKineticEnergy()/CLHEP::keV
@@ -142,9 +132,7 @@ G4VParticleChange* MCForcedFirstInteractionOperation::ApplyFinalStateBiasing(con
     return &m_ParticleChange;
   }
 
-
-  // Case 3: Another process interacts - should never happen, since all other processes
-  // are switched off during the flight. Do the analog interaction and disarm
+  // Case 3: another process fired (should never happen, all others are switched off): analog, FAILED
   if (m_NFailed == 0) {
     mout<<"Forced first interaction: Unexpected first interaction "<<Process->GetProcessName()
         <<" instead of "<<MCSource::GetForcedFirstInteractionAsString(ForcedID)<<"."<<endl
