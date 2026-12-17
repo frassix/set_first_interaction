@@ -25,6 +25,7 @@
  * Forced first interaction: the Geant4 biasing operator (the "referee").
  * Attached to every volume, it acts only on armed primaries:
  *  1. StartTracking: trace the straight path, sample the point x0 and the weight w
+ *     (vacuum is skipped: no forced interaction there - edited by Andrea Frassà, 12/17/26)
  *  2. Flight to x0: only the forced process may fire, exactly at x0
  *  3. At x0: the forced process does its real physics; then the track is normal
  *
@@ -64,6 +65,9 @@ public:
   MCForcedFirstInteractionOperator();
   /// Default destructor
   virtual ~MCForcedFirstInteractionOperator();
+
+  /// Materials below this density are treated as vacuum and skipped (edited by Andrea Frassà, 12/17/26)
+  static const double c_VacuumDensity;
 
   /// Attach to every logical volume (the first interaction can be anywhere)
   void AttachToAllVolumes();

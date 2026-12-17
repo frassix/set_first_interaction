@@ -18,7 +18,7 @@
 | `MCTrackInformation::SetForcedFirstInteractionDone` | Disarms the track after the forced interaction (weight 0 if it failed). |
 | `MCSteppingAction::UserSteppingAction` | Uses the real process name behind `biasWrapper(...)` and writes the `CC ForcedFirstInteraction` line with the weight. |
 | `MCForcedFirstInteractionOperator::StartTracking` | Samples the first interaction point and the weight of an armed primary. |
-| `MCForcedFirstInteractionOperator::SampleFirstInteraction` | Walks the straight path through the geometry and collects μ_tot and μ_X per volume. |
+| `MCForcedFirstInteractionOperator::SampleFirstInteraction` | Walks the straight path through the geometry and collects μ_tot and μ_X per volume; vacuum (< 10⁻⁶ g/cm³) is skipped, so a photon crossing only vacuum is FAILED with w = 0. |
 | `MCForcedFirstInteractionOperator::GetCrossSection` | Returns μ of one process in the current material from the Geant4 tables. |
 | `MCForcedFirstInteractionOperator::ProposeOccurenceBiasingOperation` | During the flight: the forced process interacts at the sampled point, all others never. |
 | `MCForcedFirstInteractionOperator::ProposeFinalStateBiasingOperation` | At the sampled point: hands over to the operation below. |

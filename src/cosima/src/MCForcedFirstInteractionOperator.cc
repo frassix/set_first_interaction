@@ -59,6 +59,13 @@
 using namespace std;
 
 
+/******************************************************************************/
+
+// Materials below this density are vacuum (Geomega "Vacuum": 1e-12 g/cm3, air: 1.2e-3 g/cm3)
+// edited by Andrea Frassà, 12/17/26
+const double MCForcedFirstInteractionOperator::c_VacuumDensity = 1e-6*g/cm3;
+
+
 /******************************************************************************
  * Default constructor
  */
@@ -122,11 +129,11 @@ void MCForcedFirstInteractionOperator::StartTracking(const G4Track* Track)
   if (SampleFirstInteraction(Track, Info->GetForcedFirstInteractionProcessID(), Distance, Weight) == true) {
     Info->SetForcedFirstInteractionPoint(Distance, Weight);
   } else {
-    // Impossible on the whole path (e.g. PAIR below 1.022 MeV): run analog, w = 0 ("FAILED")
+    // Impossible on the whole path (e.g. PAIR below 1.022 MeV, or only vacuum): run analog, w = 0 ("FAILED")
     if (m_NImpossible == 0) {
       mout<<"Forced first interaction: The forced process ("
           <<MCSource::GetForcedFirstInteractionAsString(Info->GetForcedFirstInteractionProcessID())
-          <<") is impossible along the whole path of a primary (E="<<Track->GetKineticEnergy()/keV<<" keV)."<<endl
+          <<") is impossible along the whole path of a primary (E="<<Track->GetKineticEnergy()/keV<<" keV), e.g. it only crosses vacuum."<<endl
           <<"  Such primaries are simulated analog and are marked with \"FAILED\" in the CC line. This message is only shown once."<<endl;
     }
     m_NImpossible++;
@@ -179,7 +186,9 @@ bool MCForcedFirstInteractionOperator::SampleFirstInteraction(const G4Track* Tra
 
     // GetMaterialCutsCouple: the volume's material, needed by the cross-section tables
     const G4MaterialCutsCouple* Couple = Volume->GetLogicalVolume()->GetMaterialCutsCouple();
-    if (Length > 0.0 && Couple != nullptr) {
+    // Vacuum (density < c_VacuumDensity) is empty space: no segment, the photon just crosses it
+    // edited by Andrea Frassà, 12/17/26
+    if (Length > 0.0 && Couple != nullptr && Couple->GetMaterial()->GetDensity() >= c_VacuumDensity) {
       MCForcedSegment S { Start, Length, 0.0, 0.0 };
       for (unsigned int p = 0; p < m_GammaProcesses.size(); ++p) {
         double Mu = GetCrossSection(m_GammaProcesses[p], Energy, Couple);
