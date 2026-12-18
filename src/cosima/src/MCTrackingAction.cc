@@ -67,10 +67,8 @@ void MCTrackingAction::PreUserTrackingAction(const G4Track* Track)
     m_NPrimaries--;
     
     // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-    // Only primaries (parent ID == 0) can carry the forcing: the information is
-    // attached to the G4PrimaryParticle by the source (MCRun::GeneratePrimaries).
-    // This is called before the processes' StartTracking, thus the biasing operator
-    // sees the armed track already at the first step
+    // Arm the primary (ParentID == 0) if its source tagged it in MCRun.
+    // GetPrimaryParticle: the G4PrimaryParticle this track was created from (null for secondaries)
     if (MyTrack->GetParentID() == 0 && MyTrack->GetDynamicParticle()->GetPrimaryParticle() != nullptr) {
       MCPrimaryParticleInformation* PrimaryInfo = 
         dynamic_cast<MCPrimaryParticleInformation*>(MyTrack->GetDynamicParticle()->GetPrimaryParticle()->GetUserInformation());

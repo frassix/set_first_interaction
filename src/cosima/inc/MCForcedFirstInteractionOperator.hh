@@ -22,30 +22,14 @@
 
 /******************************************************************************
  *
- * Geant4 generic biasing operator for the forced first interaction mode.
- * It is attached to ALL logical volumes, and only acts on armed primaries
- * (MCTrackInformation::IsForcedFirstInteractionPending()):
+ * Forced first interaction: the Geant4 biasing operator (the "referee").
+ * Attached to every volume, it acts only on armed primaries:
+ *  1. StartTracking: trace the straight path, sample the point x0 and the weight w
+ *     (vacuum is skipped: no forced interaction there - edited by Andrea Frassà, 12/17/26)
+ *  2. Flight to x0: only the forced process may fire, exactly at x0
+ *  3. At x0: the forced process does its real physics; then the track is normal
  *
- * 1) StartTracking: before its first step, the straight path of the primary
- *    through the whole geometry is traced. In each segment k (constant material,
- *    constant energy, since nothing happened yet) the probability that the first
- *    interaction is of the forced type X and happens in this segment is:
- *      P_k = sigma_X/sigma_tot * exp(-T_k) * (1 - exp(-sigma_tot * L_k))
- *    with T_k the optical depth (sum of sigma_tot*L) before the segment.
- *    The interaction point is sampled exactly from
- *      p(x) ~ sigma_X(x) * exp(-integral_0^x sigma_tot)
- *    by inverse transform (no rejection): first the segment with P_k/P, then the
- *    position inside the segment from the truncated exponential.
- *    The weight P = sum P_k is the probability that the first interaction of
- *    this photon along its path is of type X.
- * 2) During the flight to the sampled point: occurrence biasing
- *    (MCForcedFirstInteractionFlight): the forced process interacts exactly at
- *    the sampled point, all others never.
- * 3) At the sampled point: final state biasing (MCForcedFirstInteractionOperation):
- *    the forced process generates its real final state, and the track is disarmed.
- * Afterwards everything is analog.
- *
- * edited by Andrea Frassà, 11/10/26: new class (forced first interaction mode)
+ * edited by Andrea Frassà, 11/10/26: new class
  *
  */
 
@@ -82,33 +66,34 @@ public:
   /// Default destructor
   virtual ~MCForcedFirstInteractionOperator();
 
-  /// Attach this operator to all logical volumes of the geometry
+  /// Materials below this density are treated as vacuum and skipped (edited by Andrea Frassà, 12/17/26)
+  static const double c_VacuumDensity;
+
+  /// Attach to every logical volume (the first interaction can be anywhere)
   void AttachToAllVolumes();
 
-  /// Called by Geant4 at the start of each track: samples the first interaction point of armed primaries
+  /// Geant4 calls this when a track starts: sample x0 and w for armed primaries
   virtual void StartTracking(const G4Track* Track);
 
   // protected methods:
 protected:
-  /// No non-physics biasing
+  /// Not used
   virtual G4VBiasingOperation* ProposeNonPhysicsBiasingOperation(const G4Track* Track,
                                                                  const G4BiasingProcessInterface* CallingProcess);
-  /// Occurrence biasing for armed tracks: the forced process interacts at the sampled point, all others never
+  /// Where may this process interact? Forced process: at x0; others: never
   virtual G4VBiasingOperation* ProposeOccurenceBiasingOperation(const G4Track* Track,
                                                                 const G4BiasingProcessInterface* CallingProcess);
-  /// Final state biasing for armed tracks: the real final state of the forced process, then disarm
+  /// What happens when it fires? The forced process's real physics, then disarm
   virtual G4VBiasingOperation* ProposeFinalStateBiasingOperation(const G4Track* Track,
                                                                  const G4BiasingProcessInterface* CallingProcess);
 
-  /// Trace the straight path of the track through the geometry and sample the
-  /// first interaction point of the forced process. Returns false if the forced
-  /// process is impossible along the whole path
+  /// Trace the path, then sample x0 (distance from the start) and w; false if impossible
   bool SampleFirstInteraction(const G4Track* Track, const int ForcedID, double& Distance, double& Weight);
 
-  /// Return the macroscopic cross section (1/length) of a gamma process in the given material
+  /// mu of one gamma process in one material [1/length]
   double GetCrossSection(G4VProcess* Process, const double Energy, const G4MaterialCutsCouple* Couple);
 
-  /// Return true if the track is armed and its first interaction point has been sampled
+  /// True if the track still waits for its forced interaction
   bool IsArmed(const G4Track* Track) const;
 
   // protected members:
@@ -117,17 +102,17 @@ protected:
 
   // private members:
 private:
-  /// The final state operation (one for all processes)
+  /// What happens at x0 (one for all processes)
   MCForcedFirstInteractionOperation* m_Operation;
-  /// The occurrence operations (one per wrapped process)
+  /// Where each process may interact (one per process)
   map<const G4BiasingProcessInterface*, MCForcedFirstInteractionFlight*> m_Flights;
 
-  /// Our own navigator to trace the path (never use the tracking navigator for this!)
+  /// Own navigator to trace the path (the tracking one must not be touched)
   G4Navigator* m_Navigator;
-  /// The (wrapped = real) physics processes of the gamma
+  /// The real (unwrapped) gamma processes
   vector<G4VProcess*> m_GammaProcesses;
 
-  /// Counter of primaries for which the forced process is impossible along the path - for a warning only
+  /// Primaries for which the forced process was impossible (for a warning)
   long m_NImpossible;
 };
 

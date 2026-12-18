@@ -18,11 +18,12 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
-// edited by Andrea Frassà, 11/10/26: new class (forced first interaction mode)
+// edited by Andrea Frassà, 11/10/26: new class
 
 
 // Cosima:
 #include "MCForcedFirstInteractionOperator.hh"
+#include "MCForcedFirstInteractionSampling.hh"
 #include "MCTrackInformation.hh"
 #include "MCSource.hh"
 
@@ -58,6 +59,13 @@
 using namespace std;
 
 
+/******************************************************************************/
+
+// Materials below this density are vacuum (Geomega "Vacuum": 1e-12 g/cm3, air: 1.2e-3 g/cm3)
+// edited by Andrea Frassà, 12/17/26
+const double MCForcedFirstInteractionOperator::c_VacuumDensity = 1e-6*g/cm3;
+
+
 /******************************************************************************
  * Default constructor
  */
@@ -80,11 +88,11 @@ MCForcedFirstInteractionOperator::~MCForcedFirstInteractionOperator()
 
 
 /******************************************************************************
- * Attach this operator to all logical volumes of the geometry
- * (the first interaction can happen anywhere, including the world volume)
+ * Attach to every logical volume
  */
 void MCForcedFirstInteractionOperator::AttachToAllVolumes()
 {
+  // G4VBiasingOperator::AttachTo: Geant4 asks this operator about every step in that volume
   G4LogicalVolumeStore* Store = G4LogicalVolumeStore::GetInstance();
   for (unsigned int v = 0; v < Store->size(); ++v) {
     AttachTo((*Store)[v]);
@@ -94,7 +102,7 @@ void MCForcedFirstInteractionOperator::AttachToAllVolumes()
 
 
 /******************************************************************************
- * Return true if the track is armed and its first interaction point has been sampled
+ * True if the track still waits for its forced interaction
  */
 bool MCForcedFirstInteractionOperator::IsArmed(const G4Track* Track) const
 {
@@ -108,8 +116,8 @@ bool MCForcedFirstInteractionOperator::IsArmed(const G4Track* Track) const
 
 
 /******************************************************************************
- * Called by Geant4 at the start of each track (after MCTrackingAction::PreUserTrackingAction,
- * which arms the primaries): sample the first interaction point of armed primaries
+ * Track start: sample x0 and w for armed primaries
+ * (Geant4 calls it after MCTrackingAction::PreUserTrackingAction, which armed the track)
  */
 void MCForcedFirstInteractionOperator::StartTracking(const G4Track* Track)
 {
@@ -121,12 +129,11 @@ void MCForcedFirstInteractionOperator::StartTracking(const G4Track* Track)
   if (SampleFirstInteraction(Track, Info->GetForcedFirstInteractionProcessID(), Distance, Weight) == true) {
     Info->SetForcedFirstInteractionPoint(Distance, Weight);
   } else {
-    // The forced process is impossible along the whole path (e.g. PAIR below threshold):
-    // this primary is simulated analog and reported as FAILED (weight 0)
+    // Impossible on the whole path (e.g. PAIR below 1.022 MeV, or only vacuum): run analog, w = 0 ("FAILED")
     if (m_NImpossible == 0) {
       mout<<"Forced first interaction: The forced process ("
           <<MCSource::GetForcedFirstInteractionAsString(Info->GetForcedFirstInteractionProcessID())
-          <<") is impossible along the whole path of a primary (E="<<Track->GetKineticEnergy()/keV<<" keV)."<<endl
+          <<") is impossible along the whole path of a primary (E="<<Track->GetKineticEnergy()/keV<<" keV), e.g. it only crosses vacuum."<<endl
           <<"  Such primaries are simulated analog and are marked with \"FAILED\" in the CC line. This message is only shown once."<<endl;
     }
     m_NImpossible++;
@@ -136,22 +143,12 @@ void MCForcedFirstInteractionOperator::StartTracking(const G4Track* Track)
 
 
 /******************************************************************************
- * Trace the straight path of the track through the geometry and sample the
- * first interaction point of the forced process
- *
- * Before its first interaction a photon flies straight and does not lose energy,
- * thus its path is a sequence of segments with constant cross sections.
- * We sample exactly from p(x) ~ sigma_X(x) * exp(-integral_0^x sigma_tot)
- * via inverse transform sampling - no rejection, every primary gets its point.
+ * Trace the straight path segment by segment, then sample x0 and w
+ * (before its first interaction the photon flies straight at constant energy)
  */
 bool MCForcedFirstInteractionOperator::SampleFirstInteraction(const G4Track* Track, const int ForcedID, double& Distance, double& Weight)
 {
-  Distance = -1.0;
-  Weight = 0.0;
-
-  // Step 0: Initialization at the first call (physics and geometry are ready then)
-
-  // The real physics processes of the gamma: they are all wrapped by biasing interfaces
+  // First call: collect the real gamma processes (G4GenericBiasingPhysics wrapped them)
   if (m_GammaProcesses.size() == 0) {
     G4ProcessVector* Processes = G4Gamma::Gamma()->GetProcessManager()->GetProcessList();
     for (G4int p = 0; p < (G4int) Processes->size(); ++p) {
@@ -165,63 +162,43 @@ bool MCForcedFirstInteractionOperator::SampleFirstInteraction(const G4Track* Tra
     mout<<endl;
   }
 
-  // Our own navigator - the tracking navigator must not be touched
+  // Own G4Navigator: walks the geometry without disturbing the tracking navigator
   if (m_Navigator == nullptr) {
     m_Navigator = new G4Navigator();
     m_Navigator->SetWorldVolume(G4TransportationManager::GetTransportationManager()->GetNavigatorForTracking()->GetWorldVolume());
   }
 
-
-  // Step 1: Trace the path through the geometry and compute P_k for each segment
   const double Energy = Track->GetKineticEnergy();
   G4ThreeVector Position = Track->GetPosition();
   const G4ThreeVector Direction = Track->GetMomentumDirection();
 
-  vector<double> SegmentStart;      // distance of the segment start from the track start
-  vector<double> SegmentLength;     // length of the segment
-  vector<double> SegmentSigmaTotal; // total macroscopic cross section
-  vector<double> SegmentP;          // probability that the first interaction is X in this segment
-
+  // Walk volume by volume: each volume crossed is one segment
+  vector<MCForcedSegment> Segments;
   double Start = 0.0;
-  double OpticalDepth = 0.0; // T_k: sum of sigma_tot * L before the current segment
-  double PTotal = 0.0;
-
+  // LocateGlobalPointAndSetup: which volume is this point in
   G4VPhysicalVolume* Volume = m_Navigator->LocateGlobalPointAndSetup(Position, &Direction, false, false);
   const unsigned int MaxSegments = 100000; // protection against geometry hick-ups
-  unsigned int NSegments = 0;
-  while (Volume != nullptr && NSegments < MaxSegments) {
-    ++NSegments;
-
+  while (Volume != nullptr && Segments.size() < MaxSegments) {
     G4double Safety = 0.0;
+    // ComputeStep: distance to the next volume boundary along the direction
     G4double Length = m_Navigator->ComputeStep(Position, Direction, kInfinity, Safety);
-    if (Length >= kInfinity) break; // should not happen inside a closed world volume
+    if (Length >= kInfinity) break; // should not happen inside a closed world
 
+    // GetMaterialCutsCouple: the volume's material, needed by the cross-section tables
     const G4MaterialCutsCouple* Couple = Volume->GetLogicalVolume()->GetMaterialCutsCouple();
-    if (Length > 0.0 && Couple != nullptr) {
-      double SigmaTotal = 0.0;
-      double SigmaForced = 0.0;
+    // Vacuum (density < c_VacuumDensity) is empty space: no segment, the photon just crosses it
+    // edited by Andrea Frassà, 12/17/26
+    if (Length > 0.0 && Couple != nullptr && Couple->GetMaterial()->GetDensity() >= c_VacuumDensity) {
+      MCForcedSegment S { Start, Length, 0.0, 0.0 };
       for (unsigned int p = 0; p < m_GammaProcesses.size(); ++p) {
-        double Sigma = GetCrossSection(m_GammaProcesses[p], Energy, Couple);
-        if (Sigma <= 0.0 || std::isfinite(Sigma) == false) continue;
-        SigmaTotal += Sigma;
+        double Mu = GetCrossSection(m_GammaProcesses[p], Energy, Couple);
+        if (Mu <= 0.0 || std::isfinite(Mu) == false) continue;
+        S.MuTotal += Mu;
         if (MCForcedFirstInteractionOperation::GetGammaProcessID(m_GammaProcesses[p]->GetProcessName()) == ForcedID) {
-          SigmaForced += Sigma;
+          S.MuForced += Mu;
         }
       }
-
-      double P = 0.0;
-      if (SigmaTotal > 0.0 && SigmaForced > 0.0) {
-        // P_k = sigma_X/sigma_tot * exp(-T_k) * (1 - exp(-sigma_tot*L_k))
-        P = SigmaForced/SigmaTotal * exp(-OpticalDepth) * (-expm1(-SigmaTotal*Length));
-      }
-
-      SegmentStart.push_back(Start);
-      SegmentLength.push_back(Length);
-      SegmentSigmaTotal.push_back(SigmaTotal);
-      SegmentP.push_back(P);
-
-      PTotal += P;
-      OpticalDepth += SigmaTotal*Length;
+      Segments.push_back(S);
     }
 
     // Move to the next volume
@@ -231,48 +208,18 @@ bool MCForcedFirstInteractionOperator::SampleFirstInteraction(const G4Track* Tra
     Volume = m_Navigator->LocateGlobalPointAndSetup(Position, &Direction, true);
   }
 
-  if (PTotal <= 0.0 || std::isfinite(PTotal) == false) return false;
-
-
-  // Step 2: Choose the segment k with probability P_k / P
-  double U = G4UniformRand()*PTotal;
-  unsigned int k = 0;
-  unsigned int LastPossible = 0;
-  for (k = 0; k < SegmentP.size(); ++k) {
-    if (SegmentP[k] <= 0.0) continue;
-    LastPossible = k;
-    if (U < SegmentP[k]) break;
-    U -= SegmentP[k];
-  }
-  if (k >= SegmentP.size()) { // only by rounding
-    k = LastPossible;
-    U = SegmentP[k];
-  }
-
-
-  // Step 3: Choose the position inside the segment: the density there is ~exp(-sigma_tot*d),
-  //         truncated to the segment length. Inverse transform:
-  //         d = -ln(1 - V*(1 - exp(-sigma_tot*L)))/sigma_tot with V uniform in [0, 1)
-  double V = min(max(U/SegmentP[k], 0.0), 1.0 - 1E-15);
-  double SigmaTotal = SegmentSigmaTotal[k];
-  double Length = SegmentLength[k];
-  double d = -log1p(-V*(-expm1(-SigmaTotal*Length)))/SigmaTotal;
-  d = min(max(d, 0.0), Length);
-
-  Distance = SegmentStart[k] + d;
-  Weight = PTotal;
-
-  return true;
+  // P_k, w = sum P_k, roulette over k, inversion for the depth (see MCForcedFirstInteractionSampling.hh)
+  return MCSampleForcedPoint(Segments, G4UniformRand(), G4UniformRand(), Distance, Weight);
 }
 
 
 /******************************************************************************
- * Return the macroscopic cross section (1/length) of a gamma process in the given material
- * EM processes: the same tables as used during tracking
- * Works with Geant4 10.2 (required by MEGAlib) and 11.x (edited by Andrea Frassà, 11/17/26)
+ * mu of one gamma process in one material [1/length]
  */
 double MCForcedFirstInteractionOperator::GetCrossSection(G4VProcess* Process, const double Energy, const G4MaterialCutsCouple* Couple)
 {
+  // EM processes: mu from the same tables Geant4 uses during tracking
+  // (named CrossSectionPerVolume up to Geant4 11.0, GetCrossSection from 11.1; edited by Andrea Frassà, 11/17/26)
   G4VEmProcess* EmProcess = dynamic_cast<G4VEmProcess*>(Process);
   if (EmProcess != nullptr) {
 #if G4VERSION_NUMBER >= 1110
@@ -282,18 +229,18 @@ double MCForcedFirstInteractionOperator::GetCrossSection(G4VProcess* Process, co
 #endif
   }
 
-  // Hadronic processes, e.g. photo-nuclear (the store finds the process via its sub type)
+  // Photo-nuclear: G4HadronicProcessStore::GetCrossSectionPerVolume gives its mu
   if (dynamic_cast<G4HadronicProcess*>(Process) != nullptr) {
     return G4HadronicProcessStore::Instance()->GetCrossSectionPerVolume(G4Gamma::Gamma(), Energy, Process, Couple->GetMaterial());
   }
 
-  // Unknown process type: it is ignored in the sampling of the first interaction point
+  // Anything else (e.g. gamma -> muon pairs above 211 MeV) is ignored
   return 0.0;
 }
 
 
 /******************************************************************************
- * No non-physics biasing
+ * Not used
  */
 G4VBiasingOperation* MCForcedFirstInteractionOperator::ProposeNonPhysicsBiasingOperation(const G4Track*,
                                                                                          const G4BiasingProcessInterface*)
@@ -303,19 +250,15 @@ G4VBiasingOperation* MCForcedFirstInteractionOperator::ProposeNonPhysicsBiasingO
 
 
 /******************************************************************************
- * Occurrence biasing for armed tracks, called for each process in each step:
- * the forced process interacts after the remaining distance to the sampled point,
- * all other processes are switched off (their survival is already contained
- * in the sampling of the point)
+ * Geant4 asks this for every gamma process at every step: where may it interact?
  */
 G4VBiasingOperation* MCForcedFirstInteractionOperator::ProposeOccurenceBiasingOperation(const G4Track* Track,
                                                                                         const G4BiasingProcessInterface* CallingProcess)
 {
-  if (IsArmed(Track) == false) return nullptr;
+  if (IsArmed(Track) == false) return nullptr; // nullptr = normal Geant4
 
   MCTrackInformation* Info = dynamic_cast<MCTrackInformation*>(Track->GetUserInformation());
 
-  // One operation per process, since each needs its own interaction law in this step
   MCForcedFirstInteractionFlight* Flight = nullptr;
   auto Iter = m_Flights.find(CallingProcess);
   if (Iter == m_Flights.end()) {
@@ -325,17 +268,18 @@ G4VBiasingOperation* MCForcedFirstInteractionOperator::ProposeOccurenceBiasingOp
     Flight = Iter->second;
   }
 
-  // The physical cross section in this step (all wrapped processes have already
-  // done their PostStepGPIL in this step) - only used to keep Geant4 weights at 1
+  // GetCurrentInteractionLength: 1/mu of this process at this step (Geant4 already computed it).
+  // Only used to keep Geant4's own track weights at 1.
   G4VProcess* Wrapped = CallingProcess->GetWrappedProcess();
   double Lambda = Wrapped->GetCurrentInteractionLength();
-  double Sigma = (Lambda > 0.0 && Lambda < DBL_MAX) ? 1.0/Lambda : 0.0;
+  double Mu = (Lambda > 0.0 && Lambda < DBL_MAX) ? 1.0/Lambda : 0.0;
 
   if (MCForcedFirstInteractionOperation::GetGammaProcessID(Wrapped->GetProcessName()) == Info->GetForcedFirstInteractionProcessID()) {
-    // The photon flies straight, thus the track length is the distance from the start point
-    Flight->SetInteractionAt(Info->GetForcedFirstInteractionDistance() - Track->GetTrackLength(), Sigma);
+    // Forced process: interact at x0. Straight path, so remaining = x0 - track length so far
+    Flight->SetInteractionAt(Info->GetForcedFirstInteractionDistance() - Track->GetTrackLength(), Mu);
   } else {
-    Flight->SetNoInteraction(Sigma);
+    // Others: never (surviving them is already inside the sampling of x0)
+    Flight->SetNoInteraction(Mu);
   }
 
   return Flight;
@@ -343,8 +287,7 @@ G4VBiasingOperation* MCForcedFirstInteractionOperator::ProposeOccurenceBiasingOp
 
 
 /******************************************************************************
- * Final state biasing: called for the process which interacts at the end of
- * this step. For an armed track this is the forced process at the sampled point.
+ * Geant4 asks this when a process fires: for an armed track it is the forced one at x0
  */
 G4VBiasingOperation* MCForcedFirstInteractionOperator::ProposeFinalStateBiasingOperation(const G4Track* Track,
                                                                                          const G4BiasingProcessInterface*)

@@ -22,17 +22,11 @@
 
 /******************************************************************************
  *
- * Geant4 occurrence biasing operation for the forced first interaction mode:
+ * Forced first interaction - step 2: the flight to x0.
+ * One object per gamma process: forced process -> interacts at x0, others -> never.
  *
- * It controls WHERE a process of an armed primary interacts, while the primary
- * flies to its pre-sampled first interaction point:
- * - forced process: exactly at the sampled point
- * - all other processes: never
- *
- * There is one object per (wrapped) process, since each process needs its own
- * interaction law in each step.
- *
- * edited by Andrea Frassà, 11/10/26: new class (forced first interaction mode)
+ * edited by Andrea Frassà, 11/10/26: new class
+ * edited by Andrea Frassà, 12/15/26: shorter comments
  *
  */
 

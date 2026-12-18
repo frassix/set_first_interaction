@@ -2978,9 +2978,7 @@ bool MCParameterFile::Parse()
   }
 
   // edited by Andrea Frassà, 11/10/26: forced first interaction mode -->
-  // Sanity checks for the forced first interaction:
-  // (1) only gammas are supported: for charged particles the "first interaction" is ill-defined,
-  // (2) we need an EM physics list
+  // Checks: gammas only, EM physics list needed
   for (unsigned int r = 0; r < m_RunList.size(); ++r) {
     vector<MCSource*>& Sources = m_RunList[r].GetSourceList();
     for (unsigned int so = 0; so < Sources.size(); ++so) {
@@ -2995,7 +2993,7 @@ bool MCParameterFile::Parse()
       }
       mout<<"Source "<<Sources[so]->GetName()<<": the first interaction of each primary is forced to be "
           <<MCSource::GetForcedFirstInteractionAsString(Sources[so]->GetForcedFirstInteraction())
-          <<" (the interaction point is sampled from sigma_forced(x)*exp(-integral sigma_total), the weight is stored as CC line)"<<endl;
+          <<" (interaction point sampled from mu_i(x)*exp(-integral mu_tot), weight stored as CC line)"<<endl;
     }
   }
   // <-- edited by Andrea Frassà, 11/10/26

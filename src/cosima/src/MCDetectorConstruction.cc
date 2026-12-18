@@ -152,8 +152,7 @@ G4VPhysicalVolume* MCDetectorConstruction::Construct()
 void MCDetectorConstruction::ConstructSDandField()
 {
   if (m_RunParameters.UsesForcedFirstInteraction() == true) {
-    // Geant4 keeps track of all operators internally, thus this is never deleted (same as in the Geant4 examples)
-    // Create it only once, in case the geometry is initialized multiple times
+    // Created once and never deleted: Geant4 keeps a list of all operators (as in the Geant4 examples)
     if (m_ForcedFirstInteractionOperator == nullptr) {
       m_ForcedFirstInteractionOperator = new MCForcedFirstInteractionOperator();
     }
